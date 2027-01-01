@@ -1,5 +1,5 @@
 // Naikkan versi setiap kali file diperbarui
-const CACHE = 'batangan-v2';
+const CACHE = 'batangan-v3';
 const SHELL = ['./', 'index.html', 'manifest.json', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
