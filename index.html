@@ -704,6 +704,37 @@
         .deleteUnit(editingUnit.rowIndex, editingUnit.noLambung);
     }
 
+    function simpanKePerangkat(res) {
+      if (!res.base64) {
+        alert('File sudah ada di Drive, tetapi Apps Script belum versi terbaru. Deploy "New version" dulu.');
+        return;
+      }
+      const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0));
+      const file = new File([bytes], res.fileName, { type: res.mimeType });
+
+      const box = document.createElement('div');
+      box.className = 'fixed inset-x-4 bottom-4 z-[110] mx-auto max-w-md rounded-xl border border-slate-300 bg-white p-4 shadow-xl text-sm';
+      box.innerHTML = '<p class="font-semibold mb-1">Tersimpan di Google Drive</p><p class="nama mb-3 break-all text-slate-600"></p>' +
+        '<div class="flex flex-wrap gap-2"><a class="unduh px-3 py-2 rounded-lg bg-blue-600 text-white">Simpan ke perangkat</a>' +
+        '<button class="bagikan hidden px-3 py-2 rounded-lg bg-slate-200">Bagikan</button>' +
+        '<button class="tutup ml-auto px-3 py-2 rounded-lg bg-slate-100">Tutup</button></div>';
+      box.querySelector('.nama').textContent = res.fileName;
+
+      const link = box.querySelector('.unduh');
+      link.href = URL.createObjectURL(file);
+      link.download = res.fileName;
+
+      // Untuk HP (terutama iPhone): simpan lewat menu Bagikan
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        const share = box.querySelector('.bagikan');
+        share.classList.remove('hidden');
+        share.onclick = () => navigator.share({ files: [file] }).catch(() => {});
+      }
+      box.querySelector('.tutup').onclick = () => { URL.revokeObjectURL(link.href); box.remove(); };
+      document.body.appendChild(box);
+      link.click(); // unduh otomatis
+    }
+
     function downloadReport(format) {
       const periode = prompt('Masukkan label periode export (contoh: 2027-Q1):', appData.defaultQuarter || 'Q1');
       if (!periode) return;
@@ -711,12 +742,7 @@
       google.script.run
         .withSuccessHandler(res => {
           hideLoading();
-          alert(`Berhasil disimpan ke Drive:\n${res.fileName}`);
-          const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0));
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(new Blob([bytes], { type: res.mimeType }));
-          a.download = res.fileName;
-          a.click();
+          simpanKePerangkat(res);
         })
         .withFailureHandler(err => {
           hideLoading();
