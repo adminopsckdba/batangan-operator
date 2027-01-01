@@ -134,6 +134,15 @@
           <label class="block text-xs font-semibold text-slate-600 mb-1">Vessel / Keterangan</label>
           <input id="edit-vessel" type="text" placeholder="-" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
         </div>
+        <div class="md:col-span-2">
+          <label for="edit-quarter" class="block text-xs font-semibold text-slate-600 mb-1">Update Batangan untuk Quarter</label>
+          <select id="edit-quarter" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="Q1">Q1 (Jan–Mar)</option>
+            <option value="Q2">Q2 (Apr–Jun)</option>
+            <option value="Q3">Q3 (Jul–Sep)</option>
+            <option value="Q4">Q4 (Okt–Des)</option>
+          </select>
+        </div>
       </div>
 
       <div class="space-y-3 border-t pt-4">
@@ -541,6 +550,7 @@
       document.getElementById('edit-status').value = 'AKTIF';
       document.getElementById('edit-tipe').value = '';
       document.getElementById('edit-vessel').value = '';
+      document.getElementById('edit-quarter').value = appData.defaultQuarter || 'Q1';
       document.getElementById('search-p1').value = '';
       document.getElementById('search-p2').value = '';
       document.getElementById('btn-delete-unit').classList.add('hidden');
@@ -562,6 +572,7 @@
       document.getElementById('edit-status').value = editingUnit.statusUnit || 'AKTIF';
       document.getElementById('edit-tipe').value = editingUnit.tipeSeri || '';
       document.getElementById('edit-vessel').value = editingUnit.vesselKet || '';
+      document.getElementById('edit-quarter').value = appData.defaultQuarter || 'Q1';
       document.getElementById('search-p1').value = '';
       document.getElementById('search-p2').value = '';
       document.getElementById('btn-delete-unit').classList.remove('hidden');
@@ -642,19 +653,7 @@
       if (!noLambung) { alert('No. Lambung wajib diisi.'); return; }
       if (sn1 && sn2 && sn1 === sn2) { alert('Operator tidak boleh sama.'); return; }
 
-      const suggestedQ = (appData.defaultQuarter || 'Q1').replace('Q', '');
-      const inputQ = prompt(
-        `Konfirmasi update data BATANGAN Q berapa (1, 2, 3, atau 4) untuk unit ${noLambung}?`,
-        suggestedQ
-      );
-      if (inputQ === null) return;
-
-      const qNum = String(inputQ).trim();
-      if (!['1', '2', '3', '4'].includes(qNum)) {
-        alert('Masukkan angka 1, 2, 3, atau 4.');
-        return;
-      }
-      const quarter = 'Q' + qNum;
+      const quarter = document.getElementById('edit-quarter').value;
 
       const payload = {
         rowIndex: editingUnit ? editingUnit.rowIndex : null,
