@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#1e293b">
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon-192.png">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <title>Setting Batangan Operator - PT Cipta Kridatama Site DBA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body class="bg-slate-100 text-slate-800 min-h-screen font-sans">
+  <div class="max-w-7xl mx-auto p-4 md:p-6">
+    <!-- Header -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6 bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+      <div class="flex items-center gap-3">
+        <img id="company-logo" src="https://www.ciptakridatama.co.id/file/site/logo-color.png" alt="Logo CK" class="h-11 w-auto object-contain">
+        <div>
+          <h1 class="text-xl md:text-2xl font-bold text-slate-900">Setting Batangan Unit Tambang</h1>
+          <p class="text-xs md:text-sm text-slate-500">PT Cipta Kridatama — Site DBA (Dept. OPS)</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="openAddUnitModal()" class="px-3 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">+ Tambah Unit</button>
+        <label class="px-3 py-2 bg-cyan-600 text-white rounded-lg text-sm font-medium hover:bg-cyan-700 cursor-pointer">
+          Upload Unit (.xlsx/.csv)
+          <input id="upload-unit-input" type="file" accept=".xlsx,.xls,.csv" onchange="handleUnitUpload(event)" class="hidden">
+        </label>
+        <button onclick="syncUnits()" class="px-3 py-2 bg-indigo-600 text-white rounded-lg text-sm font-medium hover:bg-indigo-700">Sinkron Unit</button>
+        <button onclick="downloadReport('xlsx')" class="px-3 py-2 bg-emerald-600 text-white rounded-lg text-sm font-medium hover:bg-emerald-700">Excel</button>
+        <button onclick="downloadReport('pdf')" class="px-3 py-2 bg-rose-600 text-white rounded-lg text-sm font-medium hover:bg-rose-700">PDF</button>
+        <button onclick="loadData()" class="px-3 py-2 bg-slate-800 text-white rounded-lg text-sm font-medium hover:bg-slate-700">Refresh</button>
+      </div>
+    </div>
+
+    <!-- KPI Cards -->
+    <div class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+        <div class="text-xs text-slate-500">Total Unit</div>
+        <div id="kpi-total-unit" class="text-2xl font-bold text-slate-900">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-emerald-200">
+        <div class="text-xs text-emerald-600">Tersetting</div>
+        <div id="kpi-assigned" class="text-2xl font-bold text-emerald-700">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-amber-200">
+        <div class="text-xs text-amber-600">Belum Tersetting (SPARE)</div>
+        <div id="kpi-unassigned" class="text-2xl font-bold text-amber-700">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-red-200">
+        <div class="text-xs text-red-600">Unit Bertemu (DS/NS)</div>
+        <div id="kpi-conflict" class="text-2xl font-bold text-red-700">0</div>
+      </div>
+      <div class="bg-white p-4 rounded-xl shadow-sm border border-blue-200">
+        <div class="text-xs text-blue-600">Unit Kurang / Kosong</div>
+        <div id="kpi-empty" class="text-2xl font-bold text-blue-700">0</div>
+      </div>
+    </div>
+
+    <!-- Tabs & Filters -->
+    <div class="bg-white rounded-xl shadow-sm border border-slate-200 p-4 mb-6 space-y-3">
+      <div class="flex flex-wrap gap-2">
+        <button id="tab-units" onclick="switchTab('units')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 text-white">Daftar Unit</button>
+        <button id="tab-assigned" onclick="switchTab('assigned')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700">Sudah Tersetting</button>
+        <button id="tab-unassigned" onclick="switchTab('unassigned')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700">Belum Tersetting (SPARE)</button>
+        <button id="tab-roster" onclick="switchTab('roster')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700">Roster Operator</button>
+        <button id="tab-history" onclick="switchTab('history')" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700">Riwayat Batangan</button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <select id="filter-kategori" onchange="render()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+          <option value="ALL">Semua Kategori</option>
+          <option value="OHT">OHT</option>
+          <option value="EXCA">EXCA</option>
+          <option value="DOZER">DOZER</option>
+          <option value="SUPPORT">SUPPORT</option>
+        </select>
+        <select id="filter-jabatan" onchange="render()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+          <option value="ALL">Semua Jabatan</option>
+        </select>
+        <select id="filter-tanggal" onchange="render()" class="border border-slate-300 rounded-lg px-3 py-2 text-sm">
+          <option value="ALL">Cek Sebulan Penuh</option>
+        </select>
+        <input id="search-input" oninput="render()" type="text" placeholder="Cari unit / nama / SN..." class="border border-slate-300 rounded-lg px-3 py-2 text-sm flex-1 min-w-[200px]">
+      </div>
+    </div>
+
+    <!-- Content -->
+    <div id="content-area" class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-x-auto">
+      <div class="p-8 text-center text-slate-500">Memuat data...</div>
+    </div>
+  </div>
+
+  <!-- Modal Tambah / Edit Unit -->
+  <div id="edit-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl max-w-xl w-full p-6 shadow-xl max-h-[92vh] overflow-y-auto">
+      <div class="flex items-center justify-between mb-4">
+        <h2 id="modal-title" class="text-lg font-bold text-slate-900">Setting Batangan Unit</h2>
+        <button onclick="closeModal()" class="text-slate-400 hover:text-slate-700 text-xl">&times;</button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">No. Lambung *</label>
+          <input id="edit-nolambung" type="text" placeholder="CO2224" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm uppercase">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Kategori</label>
+          <select id="edit-kategori" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="OHT">OHT</option>
+            <option value="EXCA">EXCA</option>
+            <option value="DOZER">DOZER</option>
+            <option value="SUPPORT">SUPPORT</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Jabatan Target</label>
+          <select id="edit-jabatan" onchange="populateOperatorSelects()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Status Unit</label>
+          <select id="edit-status" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+            <option value="AKTIF">AKTIF</option>
+            <option value="STANDBY">STANDBY</option>
+            <option value="BD">BD</option>
+            <option value="MUTASI">MUTASI</option>
+          </select>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Tipe / Seri</label>
+          <input id="edit-tipe" type="text" placeholder="773 / 6030 / D10" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-600 mb-1">Vessel / Keterangan</label>
+          <input id="edit-vessel" type="text" placeholder="-" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm">
+        </div>
+      </div>
+
+      <div class="space-y-3 border-t pt-4">
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">Pegangan 1 <span class="text-xs font-normal text-slate-500">(hanya sesuai Jabatan Target)</span></label>
+          <input id="search-p1" type="text" oninput="populateOperatorSelects()" placeholder="Cari nama / SN operator 1..." class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm mb-1">
+          <select id="select-p1" onchange="previewConflict()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-slate-700 mb-1">Pegangan 2 <span class="text-xs font-normal text-slate-500">(hanya sesuai Jabatan Target)</span></label>
+          <input id="search-p2" type="text" oninput="populateOperatorSelects()" placeholder="Cari nama / SN operator 2..." class="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm mb-1">
+          <select id="select-p2" onchange="previewConflict()" class="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm"></select>
+        </div>
+        <div id="modal-alert" class="hidden p-3 rounded-lg text-sm font-medium"></div>
+      </div>
+
+      <div class="flex justify-between items-center mt-6">
+        <button id="btn-delete-unit" onclick="confirmDeleteUnit()" class="hidden px-4 py-2 bg-rose-100 text-rose-700 rounded-lg text-sm font-medium hover:bg-rose-200">Hapus Unit</button>
+        <div class="flex gap-2 ml-auto">
+          <button onclick="closeModal()" class="px-4 py-2 bg-slate-200 text-slate-800 rounded-lg text-sm font-medium">Batal</button>
+          <button onclick="saveUnit()" class="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm font-medium hover:bg-blue-700">Simpan</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loading Overlay -->
+  <div id="loading-overlay" class="fixed inset-0 bg-slate-900/50 hidden items-center justify-center z-[100]">
+    <div class="bg-white rounded-xl px-6 py-5 shadow-xl flex items-center gap-3">
+      <div class="w-6 h-6 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
+      <div>
+        <div id="loading-title" class="font-semibold text-slate-900 text-sm">Memproses...</div>
+        <div class="text-xs text-slate-500">Mohon tunggu sebentar</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_URL = 'https://script.google.com/macros/s/AKfycbyuaVzZBb3zLQmIzcuF1XAmF7kkixlPHlsMOEUBYLNkiSIcbZFuHSx86pr55lu8LMdADQ/exec';
+
+    // Buang karakter yang bisa disisipkan sebagai HTML dari isi spreadsheet
+    const bersih = (k, v) => (typeof v === 'string' && k !== 'base64')
+      ? v.replace(/</g, '‹').replace(/>/g, '›').replace(/"/g, '”').replace(/'/g, '’')
+      : v;
+
+    async function api(action, args) {
+      let pin = '';
+      try { pin = localStorage.getItem('pin') || ''; } catch (e) {}
+      if (!pin) pin = prompt('Masukkan kode akses:') || '';
+      const res = await fetch(API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, args, pin })
+      });
+      const out = JSON.parse(await res.text(), bersih);
+      if (!out.ok) {
+        if (out.code === 'AUTH') try { localStorage.removeItem('pin'); } catch (e) {}
+        throw new Error(out.error);
+      }
+      try { localStorage.setItem('pin', pin); } catch (e) {}
+      return out.data;
+    }
+
+    // Pengganti google.script.run, sehingga kode lama tetap berjalan
+    const runner = (ok, fail) => new Proxy({}, {
+      get: (_, name) => {
+        if (name === 'withSuccessHandler') return f => runner(f, fail);
+        if (name === 'withFailureHandler') return f => runner(ok, f);
+        return (...args) => api(name, args).then(ok, fail);
+      }
+    });
+    const google = { script: { get run() { return runner(); } } };
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+
+    let appData = {
+      jabatanList: [
+        'EXCA BIG', 'EXCA MEDIUM', 'EXCA SMALL',
+        'DOZER D10', 'DOZER D9 / D8', 'DOZER D6',
+        'OHT 773/775', 'OHT 777', 'MOTOR GRADER', 'COMPACTOR', 'WATER TRUCK'
+      ],
+      defaultQuarter: 'Q1',
+      units: [], operators: [], assignedOps: [], unassignedOps: [], riwayatBatangan: []
+    };
+    let currentTab = 'units';
+    let editingUnit = null;
+
+    function initStaticDropdowns() {
+      const tglSel = document.getElementById('filter-tanggal');
+      for (let d = 1; d <= 31; d++) {
+        tglSel.innerHTML += `<option value="${d}">Tanggal ${d}</option>`;
+      }
+      syncJabatanOptions();
+    }
+
+    function syncJabatanOptions() {
+      const filterJab = document.getElementById('filter-jabatan');
+      const editJab = document.getElementById('edit-jabatan');
+      const curFilter = filterJab.value;
+      filterJab.innerHTML = `<option value="ALL">Semua Jabatan</option>` +
+        appData.jabatanList.map(j => `<option value="${j}">${j}</option>`).join('');
+      filterJab.value = curFilter || 'ALL';
+      editJab.innerHTML = appData.jabatanList.map(j => `<option value="${j}">${j}</option>`).join('');
+    }
+
+    function showLoading(text) {
+      document.getElementById('loading-title').innerText = text || 'Memproses...';
+      const el = document.getElementById('loading-overlay');
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function hideLoading() {
+      const el = document.getElementById('loading-overlay');
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function loadData() {
+      showLoading('Memuat data dari spreadsheet...');
+      google.script.run
+        .withSuccessHandler(data => {
+          appData = data;
+          syncJabatanOptions();
+          updateKPI();
+          render();
+          hideLoading();
+        })
+        .withFailureHandler(err => {
+          hideLoading();
+          alert('Gagal memuat data: ' + err.message);
+        })
+        .getFullState();
+    }
+
+    function handleUnitUpload(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      showLoading('Membaca file upload unit...');
+      const reader = new FileReader();
+      reader.onload = function(e) {
+        try {
+          const data = new Uint8Array(e.target.result);
+          const workbook = XLSX.read(data, { type: 'array' });
+          const firstSheet = workbook.Sheets[workbook.SheetNames[0]];
+          const rows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
+          if (!rows.length) {
+            hideLoading();
+            alert('File kosong atau header tidak terbaca.');
+            return;
+          }
+          showLoading(`Mengunggah ${rows.length} baris unit...`);
+          google.script.run
+            .withSuccessHandler(res => {
+              appData = res;
+              updateKPI();
+              render();
+              hideLoading();
+              alert(`Upload selesai! ${rows.length} data unit diproses.`);
+            })
+            .withFailureHandler(err => {
+              hideLoading();
+              alert('Gagal upload: ' + err.message);
+            })
+            .bulkUpsertUnits(rows);
+        } catch (err) {
+          hideLoading();
+          alert('Format file tidak valid: ' + err.message);
+        } finally {
+          event.target.value = '';
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+
+    function syncUnits() {
+      showLoading('Menyinkronkan DATA UNIT ke UNIT...');
+      google.script.run
+        .withSuccessHandler(data => {
+          appData = data;
+          updateKPI();
+          render();
+          hideLoading();
+        })
+        .withFailureHandler(err => {
+          hideLoading();
+          alert('Gagal sinkron: ' + err.message);
+        })
+        .syncDataUnitToUnit();
+    }
+
+    function updateKPI() {
+      document.getElementById('kpi-total-unit').innerText = appData.units.length;
+      document.getElementById('kpi-assigned').innerText = appData.assignedOps.length;
+      document.getElementById('kpi-unassigned').innerText = appData.unassignedOps.length;
+      document.getElementById('kpi-conflict').innerText = appData.units.filter(u => u.meetDates && u.meetDates.length > 0).length;
+      document.getElementById('kpi-empty').innerText = appData.units.filter(u => !u.sn1 || !u.sn2).length;
+    }
+
+    function switchTab(tab) {
+      currentTab = tab;
+      ['units', 'assigned', 'unassigned', 'roster', 'history'].forEach(t => {
+        const btn = document.getElementById('tab-' + t);
+        btn.className = t === tab
+          ? 'px-4 py-2 rounded-lg text-sm font-semibold bg-blue-600 text-white'
+          : 'px-4 py-2 rounded-lg text-sm font-semibold bg-slate-100 text-slate-700';
+      });
+      render();
+    }
+
+    function shiftBadge(val) {
+      const code = String(val || '').trim().toUpperCase();
+      const styles = {
+        DS:  'bg-sky-600 text-white font-bold',
+        NS:  'bg-indigo-900 text-amber-200 font-bold',
+        OFF: 'bg-slate-700 text-white font-bold',
+        FB:  'bg-orange-500 text-white font-bold',
+        AL:  'bg-amber-300 text-slate-950 font-bold',
+        PH:  'bg-emerald-600 text-white font-bold',
+        IDK: 'bg-rose-600 text-white font-bold'
+      };
+      if (!code) return '<span class="text-slate-300">-</span>';
+      const cls = styles[code] || 'bg-fuchsia-100 text-fuchsia-900 font-semibold';
+      return `<span class="inline-block min-w-[34px] px-1.5 py-0.5 rounded text-[11px] ${cls}">${code}</span>`;
+    }
+
+    function quarterBadge(val) {
+      const label = val || 'SPARE';
+      const isSpare = label === 'SPARE';
+      return `<span class="px-2 py-0.5 rounded text-xs font-bold ${isSpare ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${label}</span>`;
+    }
+
+    function render() {
+      const kat = document.getElementById('filter-kategori').value;
+      const jab = document.getElementById('filter-jabatan').value;
+      const tgl = document.getElementById('filter-tanggal').value;
+      const q = document.getElementById('search-input').value.toLowerCase();
+      const area = document.getElementById('content-area');
+
+      if (currentTab === 'units') {
+        const filtered = appData.units.filter(u =>
+          (kat === 'ALL' || u.kategori === kat) &&
+          (jab === 'ALL' || u.jabatanTarget === jab) &&
+          (u.noLambung.toLowerCase().includes(q) || (u.nama1 || '').toLowerCase().includes(q) || (u.nama2 || '').toLowerCase().includes(q) || (u.sn1 || '').toLowerCase().includes(q) || (u.sn2 || '').toLowerCase().includes(q))
+        );
+
+        let html = `<table class="w-full text-sm text-left"><thead class="bg-slate-50 text-slate-600 uppercase text-xs border-b">
+          <tr>
+            <th class="p-3">Batangan & Target</th>
+            <th class="p-3">Pegangan 1</th>
+            <th class="p-3">Pegangan 2</th>
+            <th class="p-3">${tgl === 'ALL' ? 'Status Sebulan' : 'Status Tgl ' + tgl}</th>
+            <th class="p-3 text-right">Aksi</th>
+          </tr></thead><tbody class="divide-y">`;
+
+        filtered.forEach(u => {
+          let badge = `<span class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">AMAN</span>`;
+          if (!u.sn1 && !u.sn2) {
+            badge = `<span class="px-2 py-1 rounded text-xs font-semibold bg-blue-100 text-blue-800">KOSONG</span>`;
+          } else if (!u.sn1 || !u.sn2) {
+            badge = `<span class="px-2 py-1 rounded text-xs font-semibold bg-blue-100 text-blue-800">KURANG 1</span>`;
+          } else if (tgl !== 'ALL') {
+            const s1 = (u.days1 && u.days1[tgl]) || '';
+            const s2 = (u.days2 && u.days2[tgl]) || '';
+            if ((s1 === 'DS' || s1 === 'NS') && s1 === s2) {
+              badge = `<span class="px-2 py-1 rounded text-xs font-semibold bg-red-100 text-red-800">BERTEMU (${s1})</span>`;
+            } else if (s1 === 'OFF' && s2 === 'OFF') {
+              badge = `<span class="px-2 py-1 rounded text-xs font-semibold bg-amber-100 text-amber-800">SAMA OFF</span>`;
+            } else {
+              badge = `<span class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800">${s1 || '-'} vs ${s2 || '-'}</span>`;
+            }
+          } else if (u.meetDates && u.meetDates.length > 0) {
+            badge = `<span class="px-2 py-1 rounded text-xs font-semibold bg-red-100 text-red-800">BERTEMU (${u.meetDates.length} hr)</span>`;
+          }
+
+          html += `<tr class="hover:bg-slate-50">
+            <td class="p-3">
+              <div class="font-bold text-slate-900">${u.noLambung} <span class="text-xs font-normal px-1.5 py-0.5 rounded bg-slate-100">${u.statusUnit}</span></div>
+              <div class="text-xs text-slate-500">${u.kategori} • ${u.jabatanTarget}</div>
+            </td>
+            <td class="p-3">
+              ${u.sn1 ? `<div class="font-medium">${u.nama1}</div><div class="text-xs text-slate-500">${u.sn1} • Off: ${u.off1 || '-'}</div>` : `<span class="text-slate-400 italic">Kosong</span>`}
+            </td>
+            <td class="p-3">
+              ${u.sn2 ? `<div class="font-medium">${u.nama2}</div><div class="text-xs text-slate-500">${u.sn2} • Off: ${u.off2 || '-'}</div>` : `<span class="text-slate-400 italic">Kosong</span>`}
+            </td>
+            <td class="p-3">${badge}</td>
+            <td class="p-3 text-right">
+              <button onclick="openEditUnitModal('${u.noLambung}')" class="px-3 py-1.5 bg-blue-600 text-white rounded-lg text-xs font-medium hover:bg-blue-700">Ubah</button>
+            </td>
+          </tr>`;
+        });
+        html += `</tbody></table>`;
+        area.innerHTML = html;
+      } else if (currentTab === 'assigned' || currentTab === 'unassigned') {
+        const list = currentTab === 'assigned' ? appData.assignedOps : appData.unassignedOps;
+        const filtered = list.filter(o =>
+          (jab === 'ALL' || o.jabatan === jab) &&
+          (o.nama.toLowerCase().includes(q) || o.sn.toLowerCase().includes(q) || o.batangan.toLowerCase().includes(q))
+        );
+
+        let html = `<table class="w-full text-sm text-left"><thead class="bg-slate-50 text-slate-600 uppercase text-xs border-b">
+          <tr>
+            <th class="p-3">Batangan</th>
+            <th class="p-3">SN</th>
+            <th class="p-3">Nama Operator</th>
+            <th class="p-3">Jabatan</th>
+            <th class="p-3">Hari OFF</th>
+            <th class="p-3">${tgl === 'ALL' ? 'Q Aktif' : 'Shift Tgl ' + tgl}</th>
+          </tr></thead><tbody class="divide-y">`;
+
+        filtered.forEach(o => {
+          const qKey = (appData.defaultQuarter || 'Q1').toLowerCase();
+          const qVal = (o.riwayat && o.riwayat[qKey]) || o.batangan;
+          html += `<tr class="hover:bg-slate-50">
+            <td class="p-3"><span class="px-2 py-0.5 rounded text-xs font-bold ${o.batangan === 'SPARE' ? 'bg-amber-100 text-amber-800' : 'bg-emerald-100 text-emerald-800'}">${o.batangan}</span></td>
+            <td class="p-3 font-mono">${o.sn}</td>
+            <td class="p-3 font-medium">${o.nama}</td>
+            <td class="p-3">${o.jabatan}</td>
+            <td class="p-3">${o.offSummary || '-'}</td>
+            <td class="p-3 text-xs">${tgl === 'ALL' ? quarterBadge(qVal) : shiftBadge((o.days && o.days[tgl]) || '')}</td>
+          </tr>`;
+        });
+        html += `</tbody></table>`;
+        area.innerHTML = html;
+      } else if (currentTab === 'roster') {
+        const filtered = appData.operators.filter(o =>
+          (jab === 'ALL' || o.jabatan === jab) &&
+          (o.nama.toLowerCase().includes(q) || o.sn.toLowerCase().includes(q) || o.batangan.toLowerCase().includes(q))
+        );
+
+        let headerDays = '';
+        for (let d = 1; d <= 31; d++) {
+          const isSelected = tgl !== 'ALL' && Number(tgl) === d;
+          headerDays += `<th class="p-1.5 text-center ${isSelected ? 'bg-blue-200 text-blue-900 font-bold' : ''}">${d}</th>`;
+        }
+
+        let html = `<table class="w-full text-xs text-left whitespace-nowrap border-separate border-spacing-0"><thead class="bg-slate-50 text-slate-600 uppercase">
+          <tr>
+            <th class="p-2 sticky left-0 z-20 bg-slate-50 border-b border-r min-w-[85px] max-w-[85px]">Batangan</th>
+            <th class="p-2 sticky left-[85px] z-20 bg-slate-50 border-b border-r min-w-[90px] max-w-[90px]">SN</th>
+            <th class="p-2 sticky left-[175px] z-20 bg-slate-50 border-b border-r min-w-[180px] max-w-[180px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]">Nama</th>
+            <th class="p-2 border-b">Jabatan</th>
+            ${headerDays}
+          </tr></thead><tbody>`;
+
+        filtered.forEach(o => {
+          let cells = '';
+          for (let d = 1; d <= 31; d++) {
+            const isSelected = tgl !== 'ALL' && Number(tgl) === d;
+            cells += `<td class="p-1 text-center border-b ${isSelected ? 'bg-blue-50' : ''}">${shiftBadge((o.days && o.days[d]) || '')}</td>`;
+          }
+          html += `<tr class="hover:bg-slate-50">
+            <td class="p-2 sticky left-0 z-10 bg-white border-b border-r min-w-[85px] max-w-[85px] font-bold ${o.batangan === 'SPARE' ? 'text-amber-700' : 'text-emerald-700'}">${o.batangan}</td>
+            <td class="p-2 sticky left-[85px] z-10 bg-white border-b border-r min-w-[90px] max-w-[90px] font-mono">${o.sn}</td>
+            <td class="p-2 sticky left-[175px] z-10 bg-white border-b border-r min-w-[180px] max-w-[180px] font-medium truncate shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]" title="${o.nama}">${o.nama}</td>
+            <td class="p-2 border-b">${o.jabatan}</td>
+            ${cells}
+          </tr>`;
+        });
+        html += `</tbody></table>`;
+        area.innerHTML = html;
+      } else {
+        const list = appData.riwayatBatangan || [];
+        const filtered = list.filter(r =>
+          (jab === 'ALL' || r.jabatan === jab) &&
+          (r.nama.toLowerCase().includes(q) || r.sn.toLowerCase().includes(q) ||
+           [r.q1, r.q2, r.q3, r.q4].some(v => String(v || '').toLowerCase().includes(q)))
+        );
+
+        let html = `<table class="w-full text-sm text-left"><thead class="bg-slate-50 text-slate-600 uppercase text-xs border-b">
+          <tr>
+            <th class="p-3">SN</th>
+            <th class="p-3">Nama</th>
+            <th class="p-3">Jabatan</th>
+            <th class="p-3">Batangan Q1</th>
+            <th class="p-3">Batangan Q2</th>
+            <th class="p-3">Batangan Q3</th>
+            <th class="p-3">Batangan Q4</th>
+          </tr></thead><tbody class="divide-y">`;
+
+        filtered.forEach(r => {
+          html += `<tr class="hover:bg-slate-50">
+            <td class="p-3 font-mono">${r.sn}</td>
+            <td class="p-3 font-medium">${r.nama}</td>
+            <td class="p-3">${r.jabatan}</td>
+            <td class="p-3">${quarterBadge(r.q1)}</td>
+            <td class="p-3">${quarterBadge(r.q2)}</td>
+            <td class="p-3">${quarterBadge(r.q3)}</td>
+            <td class="p-3">${quarterBadge(r.q4)}</td>
+          </tr>`;
+        });
+        html += `</tbody></table>`;
+        area.innerHTML = html;
+      }
+    }
+
+    function openAddUnitModal() {
+      editingUnit = null;
+      document.getElementById('modal-title').innerText = 'Tambah Unit Baru';
+      document.getElementById('edit-nolambung').value = '';
+      document.getElementById('edit-nolambung').disabled = false;
+      document.getElementById('edit-kategori').value = 'OHT';
+      document.getElementById('edit-jabatan').value = 'OHT 773/775';
+      document.getElementById('edit-status').value = 'AKTIF';
+      document.getElementById('edit-tipe').value = '';
+      document.getElementById('edit-vessel').value = '';
+      document.getElementById('search-p1').value = '';
+      document.getElementById('search-p2').value = '';
+      document.getElementById('btn-delete-unit').classList.add('hidden');
+      populateOperatorSelects('', '');
+      previewConflict();
+      document.getElementById('edit-modal').classList.remove('hidden');
+      document.getElementById('edit-modal').classList.add('flex');
+    }
+
+    function openEditUnitModal(noLambung) {
+      editingUnit = appData.units.find(u => u.noLambung === noLambung);
+      if (!editingUnit) return;
+
+      document.getElementById('modal-title').innerText = `Edit Batangan: ${editingUnit.noLambung}`;
+      document.getElementById('edit-nolambung').value = editingUnit.noLambung;
+      document.getElementById('edit-nolambung').disabled = true;
+      document.getElementById('edit-kategori').value = editingUnit.kategori || 'OHT';
+      document.getElementById('edit-jabatan').value = editingUnit.jabatanTarget || 'OHT 773/775';
+      document.getElementById('edit-status').value = editingUnit.statusUnit || 'AKTIF';
+      document.getElementById('edit-tipe').value = editingUnit.tipeSeri || '';
+      document.getElementById('edit-vessel').value = editingUnit.vesselKet || '';
+      document.getElementById('search-p1').value = '';
+      document.getElementById('search-p2').value = '';
+      document.getElementById('btn-delete-unit').classList.remove('hidden');
+
+      populateOperatorSelects(editingUnit.sn1, editingUnit.sn2);
+      previewConflict();
+      document.getElementById('edit-modal').classList.remove('hidden');
+      document.getElementById('edit-modal').classList.add('flex');
+    }
+
+    function populateOperatorSelects(forceSn1, forceSn2) {
+      const targetJab = document.getElementById('edit-jabatan').value;
+      const q1 = (document.getElementById('search-p1').value || '').toLowerCase();
+      const q2 = (document.getElementById('search-p2').value || '').toLowerCase();
+
+      const cur1 = forceSn1 !== undefined ? forceSn1 : document.getElementById('select-p1').value;
+      const cur2 = forceSn2 !== undefined ? forceSn2 : document.getElementById('select-p2').value;
+
+      const sameJab = appData.operators.filter(o => o.jabatan === targetJab);
+
+      const buildOptions = (query, selectedSn) => {
+        const filtered = sameJab.filter(o =>
+          o.sn === selectedSn ||
+          o.nama.toLowerCase().includes(query) ||
+          o.sn.toLowerCase().includes(query)
+        );
+        return `<option value="">-- Kosongkan --</option>` + filtered.map(o =>
+          `<option value="${o.sn}" ${o.sn === selectedSn ? 'selected' : ''}>${o.nama} (${o.sn}) — ${o.batangan}</option>`
+        ).join('');
+      };
+
+      document.getElementById('select-p1').innerHTML = buildOptions(q1, cur1);
+      document.getElementById('select-p2').innerHTML = buildOptions(q2, cur2);
+    }
+
+    function previewConflict() {
+      const sn1 = document.getElementById('select-p1').value;
+      const sn2 = document.getElementById('select-p2').value;
+      const alertBox = document.getElementById('modal-alert');
+      if (!sn1 || !sn2) { alertBox.classList.add('hidden'); return; }
+      if (sn1 === sn2) {
+        alertBox.className = 'p-3 rounded-lg text-sm font-medium bg-red-100 text-red-800';
+        alertBox.innerText = 'Operator Pegangan 1 dan Pegangan 2 tidak boleh sama!';
+        alertBox.classList.remove('hidden');
+        return;
+      }
+
+      const op1 = appData.operators.find(o => o.sn === sn1);
+      const op2 = appData.operators.find(o => o.sn === sn2);
+      if (!op1 || !op2) { alertBox.classList.add('hidden'); return; }
+
+      const meets = [];
+      for (let d = 1; d <= 31; d++) {
+        const s1 = op1.days[d];
+        const s2 = op2.days[d];
+        if ((s1 === 'DS' || s1 === 'NS') && s1 === s2) meets.push(`${d} (${s1})`);
+      }
+
+      if (meets.length > 0) {
+        alertBox.className = 'p-3 rounded-lg text-sm font-medium bg-red-100 text-red-800';
+        alertBox.innerText = `PERINGATAN: Saling bertemu ${meets.length} hari di tanggal ${meets.slice(0, 8).join(', ')}${meets.length > 8 ? '...' : ''}`;
+      } else {
+        alertBox.className = 'p-3 rounded-lg text-sm font-medium bg-emerald-100 text-emerald-800';
+        alertBox.innerText = 'AMAN: Tidak ada jadwal DS/NS yang saling bertemu di bulan ini.';
+      }
+      alertBox.classList.remove('hidden');
+    }
+
+    function closeModal() {
+      document.getElementById('edit-modal').classList.add('hidden');
+      document.getElementById('edit-modal').classList.remove('flex');
+    }
+
+    function saveUnit() {
+      const noLambung = document.getElementById('edit-nolambung').value.trim();
+      const sn1 = document.getElementById('select-p1').value;
+      const sn2 = document.getElementById('select-p2').value;
+      if (!noLambung) { alert('No. Lambung wajib diisi.'); return; }
+      if (sn1 && sn2 && sn1 === sn2) { alert('Operator tidak boleh sama.'); return; }
+
+      const suggestedQ = (appData.defaultQuarter || 'Q1').replace('Q', '');
+      const inputQ = prompt(
+        `Konfirmasi update data BATANGAN Q berapa (1, 2, 3, atau 4) untuk unit ${noLambung}?`,
+        suggestedQ
+      );
+      if (inputQ === null) return;
+
+      const qNum = String(inputQ).trim();
+      if (!['1', '2', '3', '4'].includes(qNum)) {
+        alert('Masukkan angka 1, 2, 3, atau 4.');
+        return;
+      }
+      const quarter = 'Q' + qNum;
+
+      const payload = {
+        rowIndex: editingUnit ? editingUnit.rowIndex : null,
+        noLambung: noLambung,
+        quarter: quarter,
+        kategori: document.getElementById('edit-kategori').value,
+        jabatanTarget: document.getElementById('edit-jabatan').value,
+        statusUnit: document.getElementById('edit-status').value,
+        tipeSeri: document.getElementById('edit-tipe').value,
+        vesselKet: document.getElementById('edit-vessel').value,
+        sn1: sn1,
+        sn2: sn2
+      };
+
+      showLoading(`Menyimpan batangan ${noLambung} ke ${quarter}...`);
+      google.script.run
+        .withSuccessHandler(data => {
+          appData = data;
+          updateKPI();
+          render();
+          closeModal();
+          hideLoading();
+          alert(`Berhasil diupdate ke BATANGAN ${quarter}.`);
+        })
+        .withFailureHandler(err => {
+          hideLoading();
+          alert('Gagal menyimpan: ' + err.message);
+        })
+        .upsertUnit(payload);
+    }
+
+    function confirmDeleteUnit() {
+      if (!editingUnit) return;
+      if (!confirm(`Hapus unit ${editingUnit.noLambung} dari DATA UNIT & UNIT?`)) return;
+      showLoading('Menghapus unit...');
+      google.script.run
+        .withSuccessHandler(data => {
+          appData = data;
+          updateKPI();
+          render();
+          closeModal();
+          hideLoading();
+        })
+        .withFailureHandler(err => {
+          hideLoading();
+          alert('Gagal menghapus: ' + err.message);
+        })
+        .deleteUnit(editingUnit.rowIndex, editingUnit.noLambung);
+    }
+
+    function downloadReport(format) {
+      const periode = prompt('Masukkan label periode export (contoh: 2027-Q1):', appData.defaultQuarter || 'Q1');
+      if (!periode) return;
+      showLoading(`Membuat file ${format.toUpperCase()} ke Drive...`);
+      google.script.run
+        .withSuccessHandler(res => {
+          hideLoading();
+          alert(`Berhasil disimpan ke Drive:\n${res.fileName}`);
+          const bytes = Uint8Array.from(atob(res.base64), c => c.charCodeAt(0));
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([bytes], { type: res.mimeType }));
+          a.download = res.fileName;
+          a.click();
+        })
+        .withFailureHandler(err => {
+          hideLoading();
+          alert('Gagal export: ' + err.message);
+        })
+        .exportBatangan(format, periode);
+    }
+
+    initStaticDropdowns();
+    loadData();
+  </script>
+</body>
+</html>
